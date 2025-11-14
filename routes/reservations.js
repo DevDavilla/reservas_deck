@@ -142,7 +142,14 @@ router.post("/client", async (req, res) => {
       await db.query(guestUpdateQuery, guestUpdateParams);
     } else {
       const guestResult = await db.query(
-        "INSERT INTO guests (name, phone, email, birthday_date) VALUES ($1, $2, $3, CASE WHEN $4 IS NULL THEN NULL::date ELSE $4 END) RETURNING id",
+        `INSERT INTO guests (name, phone, email, birthday_date)
+   VALUES ($1, $2, $3,
+     CASE
+       WHEN $4::text IS NULL OR $4 = '' THEN NULL
+       ELSE $4::date
+     END
+   )
+   RETURNING id`,
         [
           guest_name,
           guest_phone,
