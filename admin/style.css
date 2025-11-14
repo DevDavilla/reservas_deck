@@ -1,0 +1,115 @@
+/* Fontes */
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap");
+
+/* ========================================================== */
+/* 1. PALETA BASE (TEMA LARANJA ESCURO) */
+/* ========================================================== */
+:root {
+  /* Cores de Fundo e Texto - Tema Escuro */
+  --cor-fundo-base: #1a202c; /* Fundo principal escuro (Card/Input Focus) */
+  --cor-fundo-input: #2d3748; /* Fundo de inputs/Tabela/Seções */
+  --cor-texto-principal: #e2e8f0; /* Texto claro */
+  --cor-texto-input: #cbd5e0;
+  --cor-borda-input: #4a5568;
+  --cor-texto-secundario: #a0aec0;
+  --cor-fundo-claro: #f3f4f6;
+
+  /* Cores de Acento/Interação (LARANJA e AMARELO) */
+  --cor-acento-principal: #ff8c00; /* Laranja principal (Botões, Título) */
+  --cor-acento-secundaria: #ffc300; /* Amarelo Quente (Hover, Foco Input) */
+
+  /* Cores RGB para Sombras e Opacidades */
+  --cor-acento-secundaria-rgb: 255, 195, 0;
+  --cor-acento-principal-rgb: 255, 140, 0;
+
+  /* Cores de Status e Ações */
+  --cor-status-perigo: #ef4444; /* Vermelho (Erro) */
+}
+/* ========================================================== */
+
+body {
+  font-family: "Inter", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  /* Garante o fundo Escuro e Texto Claro */
+  background: linear-gradient(to bottom right, #1a202c, #2d3748);
+  color: var(--cor-texto-principal);
+}
+
+/* Base styling for the login card */
+.login-card {
+  /* USANDO VARIÁVEIS */
+  background-color: var(--cor-fundo-base);
+  color: var(--cor-texto-principal);
+  max-width: 100%;
+  border: 1px solid var(--cor-borda-input);
+}
+
+/* Header animations */
+.animate-pulse {
+  animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  color: var(--cor-acento-principal); /* Laranja para o Título principal */
+}
+
+@keyframes pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.5;
+  }
+}
+
+/* Títulos, Subtítulos e Labels */
+.login-card header h1 {
+  color: var(--cor-acento-principal);
+}
+.login-card header p {
+  color: var(--cor-texto-secundario);
+}
+.login-card label {
+  color: var(--cor-acento-principal); /* Laranja para as labels */
+}
+#errorMessage {
+  color: var(--cor-status-perigo); /* Vermelho para a mensagem de erro */
+}
+
+/* Input styling (similar to frontend client) */
+input[type="email"],
+input[type="password"] {
+  /* USANDO VARIÁVEIS */
+  background-color: var(--cor-fundo-input);
+  border: 1px solid var(--cor-borda-input);
+  color: var(--cor-texto-input);
+  padding: 0.75rem 1rem;
+  border-radius: 0.375rem;
+  transition: all 0.2s ease-in-out;
+}
+
+input:focus {
+  /* Substitui Indigo por Laranja/Amarelo */
+  border-color: var(--cor-acento-secundaria);
+  box-shadow: 0 0 0 3px rgba(var(--cor-acento-secundaria-rgb), 0.5);
+  background-color: var(--cor-fundo-base);
+}
+
+/* Botão de Entrar */
+.login-card button[type="submit"] {
+  color: white;
+  /* Gradiente Laranja/Amarelo */
+  background: linear-gradient(
+    90deg,
+    var(--cor-acento-principal),
+    var(--cor-acento-secundaria)
+  );
+  box-shadow: 0 0 0 3px rgba(var(--cor-acento-principal-rgb), 0.5);
+}
+.login-card button[type="submit"]:hover {
+  /* Inverte o gradiente no hover */
+  background: linear-gradient(
+    90deg,
+    var(--cor-acento-secundaria),
+    var(--cor-acento-principal)
+  );
+}

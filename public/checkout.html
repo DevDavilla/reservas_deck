@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Checkout | Deck</title>
+    <link rel="stylesheet" href="checkout.css" />
+    <link
+      rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css"
+    />
+  </head>
+  <body class="tema-laranja">
+    <header class="header-with-logo">
+      <a href="/" class="logo-link">
+        <img src="logo-deck.jpg" alt="deck Logo" class="logo-main" />
+      </a>
+    </header>
+
+    <main class="page-container">
+      <div class="checkout-container">
+        <h1 class="page-title">Confirmação da Reserva</h1>
+        <p class="subtitle">Pague via Pix para garantir seu espaço.</p>
+
+        <div class="pix-info-box">
+          <div class="timer-section">
+            <i class="fas fa-hourglass-half"></i>
+            <p>Esta reserva expira em <span id="timer"></span></p>
+          </div>
+
+          <div class="qr-code-section">
+            <img id="qrCodeImage" alt="QR Code Pix" />
+            <p class="pix-value">Valor: R$ <span id="pixAmount"></span></p>
+            <small>Escaneie o QR Code com o app do seu banco.</small>
+          </div>
+
+          <div class="pix-copia-cola">
+            <p class="copia-cola-label">Ou use o Pix Copia e Cola:</p>
+            <div class="copy-container">
+              <input type="text" id="pixCodeInput" readonly />
+              <button id="copyPixCodeBtn" class="copy-btn">
+                <i class="fas fa-copy"></i>
+              </button>
+            </div>
+            <small> O código já inclui o valor e todos os dados. </small>
+          </div>
+
+          <a href="/" class="return-home-btn">Voltar para a página inicial</a>
+        </div>
+
+        <div class="security-info">
+          <i class="fas fa-shield-alt"></i>
+          <p>Transação segura e garantida. Seus dados estão protegidos.</p>
+        </div>
+      </div>
+    </main>
+
+    <script src="script.js"></script>
+  </body>
+</html>
