@@ -5,7 +5,7 @@ const SPACE_PRICES = {
   mesa: 150.0,
   bistro: 100.0,
 };
-const BACKEND_URL = "https://e1411266b240.ngrok-free.app"; // URL do seu backend (Node/Express)
+const BACKEND_URL = "https://deck-espeto-api.onrender.com"; // URL do seu backend (Node/Express)
 
 // === REFERÊNCIAS AOS ELEMENTOS HTML ===
 const reservationDateInput = document.getElementById("reservationDate");

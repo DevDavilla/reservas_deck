@@ -2,7 +2,7 @@
 
 // NOTA: A chave de autenticação foi restaurada para 'jwtToken' para garantir o login
 const AUTH_TOKEN_KEY = "jwtToken";
-const BACKEND_URL = "https://e1411266b240.ngrok-free.app";
+const BACKEND_URL = "https://deck-espeto-api.onrender.com";
 const reservationsTableBody = document.getElementById("reservationsTableBody");
 
 // Referências aos elementos do formulário de filtro
