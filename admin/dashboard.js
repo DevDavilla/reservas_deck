@@ -1,6 +1,3 @@
-// dashboard.js
-
-// NOTA: A chave de autenticação foi restaurada para 'jwtToken' para garantir o login
 const AUTH_TOKEN_KEY = "jwtToken";
 const BACKEND_URL = "https://deck-espeto-api.onrender.com";
 const reservationsTableBody = document.getElementById("reservationsTableBody");
@@ -86,17 +83,27 @@ function formatToLocaleDateTime(isoTimestampString) {
 
 /**
  * Renderiza o status da reserva com cores.
+ * CORREÇÃO: Adicionando 'pendente_pix'.
  */
 function renderStatus(status) {
+  const normalizedStatus = status ? status.toLowerCase() : "aguardando_db";
   let colorClass = "bg-gray-600 text-gray-300";
-  if (status === "confirmed") colorClass = "bg-green-600 text-white";
-  if (status === "pending") colorClass = "bg-yellow-600 text-gray-800";
-  if (status === "canceled") colorClass = "bg-red-600 text-white";
-  if (status === "checked_in") colorClass = "bg-indigo-600 text-white";
+  let text = normalizedStatus.toUpperCase().replace("_", " ");
 
-  return `<span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${colorClass}">${status
-    .toUpperCase()
-    .replace("_", " ")}</span>`;
+  if (normalizedStatus === "confirmed") {
+    colorClass = "bg-green-600 text-white";
+  } else if (normalizedStatus === "pending") {
+    colorClass = "bg-yellow-600 text-gray-800";
+  } else if (normalizedStatus === "canceled") {
+    colorClass = "bg-red-600 text-white";
+  } else if (normalizedStatus === "checked_in") {
+    colorClass = "bg-indigo-600 text-white";
+  } else if (normalizedStatus === "pendente_pix") {
+    colorClass = "bg-orange-500 text-white";
+    text = "PENDENTE PIX";
+  }
+
+  return `<span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${colorClass}">${text}</span>`;
 }
 
 /**
@@ -338,7 +345,11 @@ async function showDetails(reservationId) {
       : "";
     editArrivalTime.value = data.arrival_deadline_formatted || "22:00";
     editGuests.value = data.number_of_guests || 1;
-    editStatus.value = data.status || "pending";
+
+    // CORREÇÃO STATUS: Garante que o select exiba o status correto
+    const statusValue = data.status ? data.status.toLowerCase() : "pending";
+    editStatus.value = statusValue;
+
     editNotes.value = data.notes || "";
     detailCreatedAt.textContent = formatToLocaleDateTime(data.created_at);
     detailUpdatedAt.textContent = formatToLocaleDateTime(data.updated_at);
@@ -373,7 +384,7 @@ async function showDetails(reservationId) {
       modalContent.classList.add("scale-100", "opacity-100");
     }, 10);
   } catch (error) {
-    console.error("Erro ao mostrar detalhes:", error);
+    console.error("LOG: Erro ao mostrar detalhes:", error); // <-- LOG DE ERRO AQUI
     showToast(
       error.message || "Falha ao carregar detalhes da reserva.",
       "error"
@@ -418,7 +429,9 @@ function setFormFieldsReadonly(readonly) {
  * @param {number} reservationId - O ID da reserva.
  */
 function openEditModal(reservationId) {
-  showDetails(reservationId);
+  // CORREÇÃO: Não chamar showDetails aqui, apenas faz a transição de modo.
+  // showDetails já foi chamado pelo clique da linha da tabela.
+
   // Timeout para dar tempo de carregar os dados antes de mudar para o modo edição
   setTimeout(() => {
     setFormFieldsReadonly(false);
@@ -438,7 +451,6 @@ function closeReservationModal() {
   modalContent.classList.add("scale-95", "opacity-0");
   setTimeout(() => {
     reservationDetailModal.classList.add("hidden");
-    // Adiciona aqui a atualização de scroll do corpo se necessário
   }, 300);
   currentEditingReservationId = null;
 }
@@ -484,7 +496,6 @@ async function handleSaveEdit(e) {
     e.preventDefault();
     console.log("LOG: e.preventDefault() executado, impedindo recarga.");
   } else {
-    // Isso só deveria ocorrer se o botão não fosse 'type="button"'
     console.warn(
       "LOG: e.preventDefault() não foi executado. O evento pode não ter sido passado."
     );
@@ -585,10 +596,9 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   // 4. Salvar Alterações (PUT)
-  // CORREÇÃO: Liga o botão diretamente à função handleSaveEdit
   document
     .getElementById("saveEditButton")
-    .addEventListener("click", handleSaveEdit);
+    .addEventListener("click", handleSaveEdit); // Listener de clique
 
   // 5. Exclusão (DELETE)
   confirmDeleteButton.addEventListener("click", async () => {
@@ -623,6 +633,7 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   // 6. Fechamento de Modals
+  // Listener para fechar ao clicar no overlay do modal principal
   reservationDetailModal.addEventListener("click", (event) => {
     if (event.target === reservationDetailModal) closeReservationModal();
   });
