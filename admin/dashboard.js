@@ -291,14 +291,15 @@ function renderReservationsTable(reservations) {
             </td>
         `;
 
-    row
-      .querySelector(".view-details-btn")
-      .addEventListener("click", (e) => showDetails(reservation.id));
-    row
-      .querySelector(".delete-btn")
-      .addEventListener("click", (e) =>
-        openDeleteConfirmationModal(reservation.id)
-      );
+    row.querySelector(".view-details-btn").addEventListener("click", (e) => {
+      e.stopPropagation();
+      showDetails(reservation.id);
+    });
+
+    row.querySelector(".delete-btn").addEventListener("click", (e) => {
+      e.stopPropagation();
+      openDeleteConfirmationModal(reservation.id);
+    });
 
     reservationsTableBody.appendChild(row);
   });
@@ -383,6 +384,7 @@ async function showDetails(reservationId) {
     );
   }
 }
+editButton.addEventListener;
 
 /**
  * Define se os campos do formulário de detalhes/edição são somente leitura.
@@ -513,6 +515,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // Habilita o modo de edição
   editButton.addEventListener("click", () => {
+    e.stopPropagation();
     openEditModal(currentEditingReservationId); // Chama a função que define o modo edição
   });
 
