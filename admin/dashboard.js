@@ -382,10 +382,8 @@ async function showDetails(reservationId) {
       error.message || "Falha ao carregar detalhes da reserva.",
       "error"
     );
-  }
+  }editButton.addEventListener("click",
 }
-editButton.addEventListener;
-
 /**
  * Define se os campos do formulário de detalhes/edição são somente leitura.
  */
@@ -422,15 +420,11 @@ function setFormFieldsReadonly(readonly) {
  * Função para abrir o modal em modo de edição.
  * @param {number} reservationId - O ID da reserva.
  */
-function openEditModal(reservationId) {
-  showDetails(reservationId);
-  // Timeout para dar tempo de carregar os dados antes de mudar para o modo edição
-  setTimeout(() => {
-    setFormFieldsReadonly(false);
-    editButton.classList.add("hidden");
-    saveEditButton.classList.remove("hidden");
-    cancelEditButton.classList.remove("hidden");
-  }, 100);
+function openEditModal() {
+  setFormFieldsReadonly(false);
+  editButton.classList.add("hidden");
+  saveEditButton.classList.remove("hidden");
+  cancelEditButton.classList.remove("hidden");
 }
 
 /**
@@ -514,7 +508,7 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   // Habilita o modo de edição
-  editButton.addEventListener("click", (e) => {
+  editButton.addEventListener("click", (e) => openEditModal());{
     if (e && e.stopPropagation) {
       e.stopPropagation(); // Agora o 'e' existe
     }
