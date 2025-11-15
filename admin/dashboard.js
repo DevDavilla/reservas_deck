@@ -514,8 +514,10 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   // Habilita o modo de edição
-  editButton.addEventListener("click", () => {
-    e.stopPropagation();
+  editButton.addEventListener("click", (e) => {
+    if (e && e.stopPropagation) {
+      e.stopPropagation(); // Agora o 'e' existe
+    }
     openEditModal(currentEditingReservationId); // Chama a função que define o modo edição
   });
 
