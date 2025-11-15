@@ -3,7 +3,7 @@
 // === CONSTANTES GLOBAIS ===
 const SPACE_PRICES = {
   mesa: 150.0,
-  bistro: 100.0,
+  bistro: 0.1,
 };
 const BACKEND_URL = "https://deck-espeto-api.onrender.com"; // URL do seu backend (Node/Express)
 

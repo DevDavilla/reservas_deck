@@ -94,7 +94,7 @@ async function sendExpirationEmail(
   const html = `
   <div style="font-family: Arial, sans-serif; background: linear-gradient(135deg, #1f1f1f, #3b3b3b); padding: 40px; text-align: center;">
    <div style="background: #ffffff; border-radius: 16px; padding: 30px; max-width: 600px; margin: auto; box-shadow: 0px 8px 20px rgba(0,0,0,0.2);">
-    <h2 style="color: #d9534f; font-size: 20px; margin-bottom: 20px;">UPBAR ESPETO</h2>
+    <h2 style="color: #d9534f; font-size: 20px; margin-bottom: 20px;">DECK ESPETO BAR</h2>
     <h1 style="color: #d9534f; font-size: 22px;">⚠️ Seu Pagamento Expirou</h1>
     <p style="color: #333;">Olá, <b>${guest_name}</b>.</p>
     <div style="margin: 20px auto; padding: 20px; border: 2px solid #ffdede; border-radius: 12px; background: #fff6f6;">
@@ -164,7 +164,7 @@ router.post("/generate-pix", async (req, res) => {
     const response = await payment.create({
       body: {
         transaction_amount: amount,
-        description: `Reserva UpBar #${reservationId}`,
+        description: `Reserva Deck #${reservationId}`,
         payment_method_id: "pix",
         payer: { email: reservation.email },
         notification_url: `${
