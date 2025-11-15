@@ -24,6 +24,7 @@ app.use(
 
 // === MIDDLEWARES GLOBAIS ===
 app.use(express.json());
+app.use(express.static("public"));
 
 // === ROTAS DA API (ORDEM IMPORTANTE) ===
 app.use("/api/pix", pixRouter);
