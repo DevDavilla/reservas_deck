@@ -436,7 +436,11 @@ function closeReservationModal() {
   reservationDetailModal.classList.remove("opacity-100");
   modalContent.classList.remove("scale-100", "opacity-100");
   modalContent.classList.add("scale-95", "opacity-0");
-  setTimeout(() => reservationDetailModal.classList.add("hidden"), 300);
+  setTimeout(() => {
+    reservationDetailModal.classList.add("hidden");
+    // Adiciona aqui a atualização de scroll do corpo se necessário
+  }, 300);
+  currentEditingReservationId = null;
 }
 
 /**
@@ -470,10 +474,6 @@ function closeDeleteConfirmationModal() {
   }
 }
 
-// =========================================================
-// 4. LÓGICA DE EDIÇÃO E LISTENERS
-// =========================================================
-
 /**
  * Lida com o salvamento da edição.
  * Adicionamos 'e' para prevenir a submissão do formulário.
@@ -484,6 +484,7 @@ async function handleSaveEdit(e) {
     e.preventDefault();
     console.log("LOG: e.preventDefault() executado, impedindo recarga.");
   } else {
+    // Isso só deveria ocorrer se o botão não fosse 'type="button"'
     console.warn(
       "LOG: e.preventDefault() não foi executado. O evento pode não ter sido passado."
     );
@@ -522,7 +523,16 @@ async function handleSaveEdit(e) {
 
     console.log(`LOG: Resposta do Servidor. Status: ${response.status}`);
 
-    if (!response.ok) throw new Error("Falha ao salvar a reserva.");
+    // 2. VERIFICAÇÃO FINAL: O MODAL PODE ESTAR FECHANDO AQUI SE HOUVER UM ERRO NA API (400 ou 500)
+    if (!response.ok) {
+      const errorBody = await response
+        .json()
+        .catch(() => ({ message: "Erro desconhecido da API." }));
+      throw new Error(
+        errorBody.message ||
+          `Falha ao salvar a reserva. Status: ${response.status}`
+      );
+    }
 
     showDetails(currentEditingReservationId);
     fetchReservations();
@@ -568,14 +578,14 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   // Habilita o modo de edição
-  // CORREÇÃO: Adiciona (e) para garantir que a função seja chamada com o evento.
+  // CORREÇÃO: Adiciona (e) para evitar ReferenceError e stopPropagation
   editButton.addEventListener("click", (e) => {
     if (e && e.stopPropagation) e.stopPropagation();
-    openEditModal(currentEditingReservationId); // Chama a função que define o modo edição
+    openEditModal(currentEditingReservationId);
   });
 
   // 4. Salvar Alterações (PUT)
-  // CORREÇÃO: Liga o botão diretamente à função handleSaveEdit, que faz o e.preventDefault()
+  // CORREÇÃO: Liga o botão diretamente à função handleSaveEdit
   document
     .getElementById("saveEditButton")
     .addEventListener("click", handleSaveEdit);
