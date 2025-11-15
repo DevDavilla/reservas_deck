@@ -24,7 +24,6 @@ app.use(
 
 // === MIDDLEWARES GLOBAIS ===
 app.use(express.json());
-app.use(express.static("public"));
 
 // === ROTAS DA API (ORDEM IMPORTANTE) ===
 app.use("/api/pix", pixRouter);
@@ -36,7 +35,6 @@ app.use("/api/auth", authRouter);
 // Servir arquivos públicos (frontend do cliente)
 app.use(express.static("public"));
 // Servir área administrativa
-app.use("/admin", express.static("admin"));
 
 // === ROTAS DE PÁGINA PRINCIPAL ===
 app.get("/", (req, res) => {
