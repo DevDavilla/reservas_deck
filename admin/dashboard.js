@@ -257,47 +257,43 @@ function renderReservationsTable(reservations) {
 
     // ORDEM CORRETA: 8 COLUNAS (ID, Cliente, Email, Espaço, Data, Status, Aniversário, Ações)
     row.innerHTML = `
-            <td class="table-cell" data-label="ID">${reservation.id}</td>
-            <td class="table-cell" data-label="Cliente">${
-              reservation.guest_name || "N/A"
-            }</td> 
-            <td class="table-cell" data-label="Email">${
-              reservation.guest_email
-            }</td>
-            <td class="table-cell" data-label="Espaço">${
-              reservation.space_name
-            }</td>
-            <td class="table-cell" data-label="Data">${formatToLocaleDate(
-              reservation.reservation_date
-            )}</td>
-            <td class="table-cell" data-label="Status">${renderStatus(
-              reservation.status
-            )}</td>
-            
-            <td class="table-cell" data-label="Aniversário">
-                ${formatBirthdayStatus(
-                  reservation.is_birthday,
-                  reservation.birthday_gift_status
-                )}
-            </td>
+			<td class="table-cell" data-label="ID">${reservation.id}</td>
+			<td class="table-cell" data-label="Cliente">${
+        reservation.guest_name || "N/A"
+      }</td> 
+			<td class="table-cell" data-label="Email">${reservation.guest_email}</td>
+			<td class="table-cell" data-label="Espaço">${reservation.space_name}</td>
+			<td class="table-cell" data-label="Data">${formatToLocaleDate(
+        reservation.reservation_date
+      )}</td>
+			<td class="table-cell" data-label="Status">${renderStatus(
+        reservation.status
+      )}</td>
+			
+			<td class="table-cell" data-label="Aniversário">
+				${formatBirthdayStatus(
+          reservation.is_birthday,
+          reservation.birthday_gift_status
+        )}
+			</td>
 
-            <td class="px-6 py-4 whitespace-nowrap text-sm font-medium action-buttons">
-                <button data-id="${reservation.id}" class="view-details-btn">
-                    <i class="fas fa-eye mr-1"></i> Ver
-                </button>
-                <button data-id="${reservation.id}" class="delete-btn">
-                    <i class="fas fa-trash-alt mr-1"></i> Excluir
-                </button>
-            </td>
-        `;
+			<td class="px-6 py-4 whitespace-nowrap text-sm font-medium action-buttons">
+				<button data-id="${reservation.id}" class="view-details-btn">
+					<i class="fas fa-eye mr-1"></i> Ver
+				</button>
+				<button data-id="${reservation.id}" class="delete-btn">
+					<i class="fas fa-trash-alt mr-1"></i> Excluir
+				</button>
+			</td>
+		`;
 
     row.querySelector(".view-details-btn").addEventListener("click", (e) => {
-      e.stopPropagation();
+      if (e && e.stopPropagation) e.stopPropagation(); // Previne bolha
       showDetails(reservation.id);
     });
 
     row.querySelector(".delete-btn").addEventListener("click", (e) => {
-      e.stopPropagation();
+      if (e && e.stopPropagation) e.stopPropagation(); // Previne bolha
       openDeleteConfirmationModal(reservation.id);
     });
 
@@ -382,8 +378,9 @@ async function showDetails(reservationId) {
       error.message || "Falha ao carregar detalhes da reserva.",
       "error"
     );
-  }editButton.addEventListener("click",
+  }
 }
+
 /**
  * Define se os campos do formulário de detalhes/edição são somente leitura.
  */
@@ -420,11 +417,15 @@ function setFormFieldsReadonly(readonly) {
  * Função para abrir o modal em modo de edição.
  * @param {number} reservationId - O ID da reserva.
  */
-function openEditModal() {
-  setFormFieldsReadonly(false);
-  editButton.classList.add("hidden");
-  saveEditButton.classList.remove("hidden");
-  cancelEditButton.classList.remove("hidden");
+function openEditModal(reservationId) {
+  showDetails(reservationId);
+  // Timeout para dar tempo de carregar os dados antes de mudar para o modo edição
+  setTimeout(() => {
+    setFormFieldsReadonly(false);
+    editButton.classList.add("hidden");
+    saveEditButton.classList.remove("hidden");
+    cancelEditButton.classList.remove("hidden");
+  }, 100);
 }
 
 /**
@@ -474,6 +475,66 @@ function closeDeleteConfirmationModal() {
 // 4. LÓGICA DE EDIÇÃO E LISTENERS
 // =========================================================
 
+/**
+ * Lida com o salvamento da edição.
+ * Adicionamos 'e' para prevenir a submissão do formulário.
+ */
+async function handleSaveEdit(e) {
+  // 1. CORREÇÃO CRÍTICA: IMPEDE O COMPORTAMENTO PADRÃO DO FORMULÁRIO
+  if (e && e.preventDefault) {
+    e.preventDefault();
+    console.log("LOG: e.preventDefault() executado, impedindo recarga.");
+  } else {
+    console.warn(
+      "LOG: e.preventDefault() não foi executado. O evento pode não ter sido passado."
+    );
+  }
+
+  const token = localStorage.getItem(AUTH_TOKEN_KEY);
+  if (!token || !currentEditingReservationId) {
+    console.error("LOG: Falha na autenticação ou ID de reserva ausente.");
+    showToast("Erro de autenticação ou ID ausente.", "error");
+    return;
+  }
+
+  const updateData = {
+    // Status da reserva (Confirmado/Pendente/etc.)
+    status: editStatus.value,
+    // Status do presente de aniversário
+    birthday_gift_status: editBirthdayGiftStatus.disabled
+      ? undefined
+      : editBirthdayGiftStatus.value,
+  };
+
+  console.log("LOG: Dados de PUT a serem enviados:", updateData);
+
+  try {
+    const response = await fetch(
+      `${BACKEND_URL}/api/reservations/${currentEditingReservationId}`,
+      {
+        method: "PUT",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(updateData),
+      }
+    );
+
+    console.log(`LOG: Resposta do Servidor. Status: ${response.status}`);
+
+    if (!response.ok) throw new Error("Falha ao salvar a reserva.");
+
+    showDetails(currentEditingReservationId);
+    fetchReservations();
+    showToast("Reserva atualizada com sucesso!", "success");
+    closeReservationModal(); // Fecha o modal após o sucesso
+  } catch (error) {
+    showToast(error.message || "Erro ao salvar alterações.", "error");
+    console.error("LOG: Erro ao salvar:", error);
+  }
+}
+
 document.addEventListener("DOMContentLoaded", () => {
   // 1. Carrega dados na inicialização
   fetchReservations();
@@ -508,51 +569,17 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   // Habilita o modo de edição
-  editButton.addEventListener("click", (e) => openEditModal());{
-    if (e && e.stopPropagation) {
-      e.stopPropagation(); // Agora o 'e' existe
-    }
+  // CORREÇÃO: Adiciona (e) para garantir que a função seja chamada com o evento.
+  editButton.addEventListener("click", (e) => {
+    if (e && e.stopPropagation) e.stopPropagation();
     openEditModal(currentEditingReservationId); // Chama a função que define o modo edição
   });
 
   // 4. Salvar Alterações (PUT)
+  // CORREÇÃO: Liga o botão diretamente à função handleSaveEdit, que faz o e.preventDefault()
   document
     .getElementById("saveEditButton")
-    .addEventListener("click", async () => {
-      const token = localStorage.getItem(AUTH_TOKEN_KEY);
-
-      const updateData = {
-        // Status da reserva (Confirmado/Pendente/etc.)
-        status: editStatus.value,
-        // Status do presente de aniversário
-        birthday_gift_status: editBirthdayGiftStatus.disabled
-          ? undefined
-          : editBirthdayGiftStatus.value,
-      };
-
-      try {
-        const response = await fetch(
-          `${BACKEND_URL}/api/reservations/${currentEditingReservationId}`,
-          {
-            method: "PUT",
-            headers: {
-              Authorization: `Bearer ${token}`,
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify(updateData),
-          }
-        );
-
-        if (!response.ok) throw new Error("Falha ao salvar a reserva.");
-
-        showDetails(currentEditingReservationId);
-        fetchReservations();
-        showToast("Reserva atualizada com sucesso!", "success");
-      } catch (error) {
-        showToast(error.message || "Erro ao salvar alterações.", "error");
-        console.error("Erro ao salvar:", error);
-      }
-    });
+    .addEventListener("click", handleSaveEdit);
 
   // 5. Exclusão (DELETE)
   confirmDeleteButton.addEventListener("click", async () => {
