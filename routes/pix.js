@@ -132,7 +132,7 @@ router.post("/generate-pix", async (req, res) => {
     const nameLower = String(name).toLowerCase();
     if (nameLower.includes("mesa")) return 150.0;
     if (nameLower.includes("bistrô") || nameLower.includes("bistro"))
-      return 100.0;
+      return 0.1;
     return 0;
   };
 
