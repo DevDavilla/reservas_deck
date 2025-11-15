@@ -387,10 +387,9 @@
 
     <script>
       // ------------------------------------------------------------
-      // Pequeno script para:
-      // - garantir scroll interno no modal (já setado no style inline)
-      // - bloquear rolagem do body enquanto o modal estiver visível
-      // - fechar modal ao clicar fora do conteúdo ou no botão Fechar
+      // Script para controlar o bloqueio de scroll do body no modal
+      // Os eventos de clique/fechamento AGORA SÃO CONTROLADOS
+      // EXCLUSIVAMENTE pelo dashboard.js para evitar conflitos.
       // ------------------------------------------------------------
       (function () {
         const modal = document.getElementById("reservationDetailModal");
@@ -402,7 +401,6 @@
         // função que verifica se o modal está visível (não tem 'hidden' e está montado)
         function isModalVisible() {
           if (!modal) return false;
-          // consideramos visível se não tiver a classe 'hidden' e estiver visível na tela
           return (
             !modal.classList.contains("hidden") &&
             window.getComputedStyle(modal).display !== "none"
@@ -431,28 +429,8 @@
           updateBodyScroll();
         }
 
-        // fechar ao clicar fora do conteúdo (overlay)
-        if (modal) {
-          modal.addEventListener("click", (e) => {
-            if (e.target === modal) {
-              // fecha o modal (se teu JS usar outra lógica, isso ainda é seguro)
-              modal.classList.add("hidden");
-              updateBodyScroll();
-            }
-          });
-        }
-
-        // fechar com botão Fechar
-        if (closeBtn) {
-          closeBtn.addEventListener("click", () => {
-            modal.classList.add("hidden");
-            updateBodyScroll();
-          });
-        }
-
-        // Se quiser abrir o modal via JS manualmente, exemplo:
-        // document.getElementById('reservationDetailModal').classList.remove('hidden');
-        // updateBodyScroll();
+        // REMOVIDO: Listeners de 'click' fora do modal e no 'closeBtn'.
+        // O dashboard.js AGORA FAZ ISSO.
       })();
     </script>
   </body>
