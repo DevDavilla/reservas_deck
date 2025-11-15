@@ -437,7 +437,6 @@ function closeReservationModal() {
   modalContent.classList.remove("scale-100", "opacity-100");
   modalContent.classList.add("scale-95", "opacity-0");
   setTimeout(() => reservationDetailModal.classList.add("hidden"), 300);
-  currentEditingReservationId = null;
 }
 
 /**
