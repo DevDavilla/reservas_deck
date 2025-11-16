@@ -68,7 +68,12 @@ let currentEditingReservationId = null;
 function formatToLocaleDate(isoDateString) {
   if (!isoDateString) return "N/A";
 
-  const date = new Date(isoDateString);
+  // Força horário neutro para evitar voltar 1 dia
+  const safeDateString = isoDateString.includes("T")
+    ? isoDateString
+    : isoDateString + "T12:00:00";
+
+  const date = new Date(safeDateString);
   if (isNaN(date.getTime())) return "Erro de Data";
 
   return date.toLocaleDateString("pt-BR", {
@@ -78,8 +83,14 @@ function formatToLocaleDate(isoDateString) {
 
 function formatToLocaleDateTime(isoTimestampString) {
   if (!isoTimestampString) return "N/A";
-  const date = new Date(isoTimestampString);
+
+  const safeDateString = isoTimestampString.includes("T")
+    ? isoTimestampString
+    : isoTimestampString + "T12:00:00";
+
+  const date = new Date(safeDateString);
   if (isNaN(date.getTime())) return "Erro de Data/Hora";
+
   return (
     date.toLocaleDateString("pt-BR") + " " + date.toLocaleTimeString("pt-BR")
   );
