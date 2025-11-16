@@ -1,20 +1,10 @@
 const express = require("express");
 const router = express.Router();
 const db = require("../db");
+// A autenticação foi movida para o middleware/auth (caminho original)
 const authenticateToken = require("../middleware/auth");
-const nodemailer = require("nodemailer");
+// O Nodemailer é removido, pois o envio de e-mail é feito pelo pix.js via Resend
 require("dotenv").config();
-
-// Configuração do Nodemailer (mantida apenas para logs de erro ou fallback, não usada para envio)
-const transporter = nodemailer.createTransport({
-  host: "smtp.gmail.com",
-  port: 465,
-  secure: true,
-  auth: {
-    user: process.env.EMAIL_USER,
-    pass: process.env.EMAIL_PASS,
-  },
-});
 
 // =========================================================
 // ROTAS DO CLIENTE FINAL (SEM AUTENTICAÇÃO)
@@ -31,23 +21,19 @@ router.post("/client", async (req, res) => {
     is_birthday_reservation,
     birthday_date,
     notes, // Coletamos 'notes' do corpo da requisição (formulário)
-  } = req.body;
+  } = req.body; // Validação básica
 
-  // Validação básica
   if (!guest_name || !guest_phone || !space_id || !reservation_date) {
     return res
       .status(400)
       .json({ error: "Dados básicos da reserva são obrigatórios." });
-  }
+  } // Dados Padrão:
 
-  // Dados Padrão:
   const arrival_deadline = "22:00:00"; // Horário limite de chegada (22:00)
-  const final_notes = notes || ""; // Usa a observação real do cliente, ou "" se vazia
+  const final_notes = notes || ""; // Usa a observação real do cliente, ou "" se vazia // Define o email de fallback
 
-  // Define o email de fallback
-  const final_guest_email = guest_email || "placeholder@reservasdeck.com";
+  const final_guest_email = guest_email || "placeholder@reservasdeck.com"; // Novos campos de Aniversário para o DB
 
-  // Novos campos de Aniversário para o DB
   let is_birthday = is_birthday_reservation || false;
   let gift_status = "pending";
 
@@ -63,12 +49,8 @@ router.post("/client", async (req, res) => {
         .json({ error: "Espaço selecionado não encontrado." });
     }
     const { capacity: spaceCapacity, name: spaceName } =
-      spaceDetailsResult.rows[0];
+      spaceDetailsResult.rows[0]; // ========================================================= // ✨ LÓGICA DE VALIDAÇÃO DE ANIVERSÁRIO E ATRIBUIÇÃO DE BÔNUS // REGRA UNIVERSAL: SE É ANIVERSÁRIO, O PRESENTE É R$ 150,00. // =========================================================
 
-    // =========================================================
-    // ✨ LÓGICA DE VALIDAÇÃO DE ANIVERSÁRIO E ATRIBUIÇÃO DE BÔNUS
-    // REGRA UNIVERSAL: SE É ANIVERSÁRIO, O PRESENTE É R$ 150,00.
-    // =========================================================
     if (is_birthday) {
       if (!birthday_date) {
         return res.status(400).json({
@@ -79,9 +61,8 @@ router.post("/client", async (req, res) => {
 
       const today = new Date();
       const resDate = new Date(reservation_date + "T00:00:00");
-      const birthDate = new Date(birthday_date + "T00:00:00");
+      const birthDate = new Date(birthday_date + "T00:00:00"); // 1. Validação de Antecedência
 
-      // 1. Validação de Antecedência
       const dateOnlyToday = new Date(
         today.getFullYear(),
         today.getMonth(),
@@ -94,9 +75,8 @@ router.post("/client", async (req, res) => {
           error:
             "Reservas de aniversário devem ser feitas com pelo menos 1 dia de antecedência.",
         });
-      }
+      } // 2. Validação da Janela de Aniversário
 
-      // 2. Validação da Janela de Aniversário
       const resMonthDay = `${resDate.getMonth()}-${resDate.getDate()}`;
       const birthMonthDay = `${birthDate.getMonth()}-${birthDate.getDate()}`;
       let nextDay = new Date(birthDate);
@@ -108,15 +88,10 @@ router.post("/client", async (req, res) => {
           error:
             "A reserva de aniversário deve ser para o dia do aniversário ou para o dia seguinte.",
         });
-      }
+      } // 3. ATRIBUIÇÃO DO BÔNUS FIXO DE R$150,00 // Removemos a verificação do Bistrô (BISTRO, MESA, etc.)
 
-      // 3. ATRIBUIÇÃO DO BÔNUS FIXO DE R$150,00
-      // Removemos a verificação do Bistrô (BISTRO, MESA, etc.)
       gift_status = "pending_gift_R150";
-    }
-    // =========================================================
-
-    // 2. Criar ou Atualizar Cliente (Baseado no Telefone)
+    } // ========================================================= // 2. Criar ou Atualizar Cliente (Baseado no Telefone)
     let guestId;
     const existingGuest = await db.query(
       "SELECT id FROM guests WHERE phone = $1",
@@ -143,13 +118,13 @@ router.post("/client", async (req, res) => {
     } else {
       const guestResult = await db.query(
         `INSERT INTO guests (name, phone, email, birthday_date)
-   VALUES ($1, $2, $3,
-     CASE
-       WHEN $4::text IS NULL OR $4 = '' THEN NULL
-       ELSE $4::date
-     END
-   )
-   RETURNING id`,
+   VALUES ($1, $2, $3,
+     CASE
+       WHEN $4::text IS NULL OR $4 = '' THEN NULL
+       ELSE $4::date
+     END
+   )
+   RETURNING id`,
         [
           guest_name,
           guest_phone,
@@ -158,9 +133,8 @@ router.post("/client", async (req, res) => {
         ]
       );
       guestId = guestResult.rows[0].id;
-    }
+    } // 3. A reserva é criada como PENDENTE
 
-    // 3. A reserva é criada como PENDENTE
     const reservationResult = await db.query(
       "INSERT INTO reservations (guest_id, space_id, reservation_date, arrival_deadline, number_of_guests, notes, status, is_birthday, birthday_date, birthday_gift_status) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *",
       [
@@ -202,29 +176,29 @@ router.get("/", authenticateToken, async (req, res) => {
     const { date } = req.query;
 
     let query = `
-			SELECT
-				r.id,
-				g.name AS guest_name,
-				g.email AS guest_email,
-				g.phone AS guest_phone,
-				s.name AS space_name,
-				r.reservation_date,
-				TO_CHAR(r.arrival_deadline, 'HH24:MI') AS arrival_deadline_formatted,
-				r.number_of_guests,
-				r.status,
-                r.is_birthday,              
-                r.birthday_date,            
-                r.birthday_gift_status,     
-				r.notes,
-				r.created_at,
-				r.updated_at,
-				r.guest_id,
-				r.space_id
-			FROM reservations r
-			JOIN guests g ON r.guest_id = g.id
-			JOIN spaces s ON r.space_id = s.id
-			WHERE 1 = 1
-		`;
+      SELECT
+        r.id,
+        g.name AS guest_name,
+        g.email AS guest_email,
+        g.phone AS guest_phone,
+        s.name AS space_name,
+        TO_CHAR(r.reservation_date, 'YYYY-MM-DD') AS reservation_date, /* CORREÇÃO FUSO HORÁRIO */
+        TO_CHAR(r.arrival_deadline, 'HH24:MI') AS arrival_deadline_formatted,
+        r.number_of_guests,
+        r.status,
+                r.is_birthday,              
+                TO_CHAR(r.birthday_date, 'YYYY-MM-DD') AS birthday_date, /* CORREÇÃO FUSO HORÁRIO */
+                r.birthday_gift_status,     
+        r.notes,
+        r.created_at,
+        r.updated_at,
+        r.guest_id,
+        r.space_id
+      FROM reservations r
+      JOIN guests g ON r.guest_id = g.id
+      JOIN spaces s ON r.space_id = s.id
+      WHERE 1 = 1
+    `;
     const queryParams = [];
     let paramIndex = 1;
 
@@ -250,29 +224,29 @@ router.get("/:id", authenticateToken, async (req, res) => {
   try {
     const result = await db.query(
       `
-			SELECT
-				r.id,
-				g.name AS guest_name,
-				g.email AS guest_email,
-				g.phone AS guest_phone,
-				s.name AS space_name,
-				r.reservation_date,
-				TO_CHAR(r.arrival_deadline, 'HH24:MI') AS arrival_deadline_formatted,
-				r.number_of_guests,
-				r.status,
-                r.is_birthday,              
-                r.birthday_date,            
-                r.birthday_gift_status,     
-				r.notes,
-				r.created_at,
-				r.updated_at,
-				r.guest_id,
-				r.space_id
-			FROM reservations r
-			JOIN guests g ON r.guest_id = g.id
-			JOIN spaces s ON r.space_id = s.id
-			WHERE r.id = $1
-		`,
+      SELECT
+        r.id,
+        g.name AS guest_name,
+        g.email AS guest_email,
+        g.phone AS guest_phone,
+        s.name AS space_name,
+        TO_CHAR(r.reservation_date, 'YYYY-MM-DD') AS reservation_date, /* CORREÇÃO FUSO HORÁRIO */
+        TO_CHAR(r.arrival_deadline, 'HH24:MI') AS arrival_deadline_formatted,
+        r.number_of_guests,
+        r.status,
+                r.is_birthday,              
+                TO_CHAR(r.birthday_date, 'YYYY-MM-DD') AS birthday_date,   /* CORREÇÃO FUSO HORÁRIO */
+                r.birthday_gift_status,     
+        r.notes,
+        r.created_at,
+        r.updated_at,
+        r.guest_id,
+        r.space_id
+      FROM reservations r
+      JOIN guests g ON r.guest_id = g.id
+      JOIN spaces s ON r.space_id = s.id
+      WHERE r.id = $1
+    `,
       [id]
     );
     if (result.rows.length === 0) {
@@ -324,7 +298,7 @@ router.put("/:id", authenticateToken, async (req, res) => {
       return res
         .status(404)
         .json({ error: "Reserva não encontrada para atualização." });
-    }
+    } // CORREÇÃO: Removido o código de e-mail que não era necessário aqui e causava quebra.
 
     res.status(200).json(result.rows[0]);
   } catch (err) {
