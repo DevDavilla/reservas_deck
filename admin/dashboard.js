@@ -65,32 +65,29 @@ let currentEditingReservationId = null;
 // 1. FUNÇÕES AUXILIARES DE FORMATAÇÃO E TOAST
 // =========================================================
 
+/**
+ * CORREÇÃO FUSO HORÁRIO: Garante que o parsing seja feito localmente.
+ * O Backend DEVE enviar 'YYYY-MM-DD'.
+ */
 function formatToLocaleDate(isoDateString) {
   if (!isoDateString) return "N/A";
 
-  // Força horário neutro para evitar voltar 1 dia
-  const safeDateString = isoDateString.includes("T")
-    ? isoDateString
-    : isoDateString + "T12:00:00";
+  // Novo: Cria a data explicitamente na timezone local do cliente, evitando o shift.
+  // Isso é essencial quando o backend retorna apenas a data.
+  const parts = isoDateString.split("-");
+  if (parts.length < 3) return isoDateString; // Retorna a string se não for um formato válido
 
-  const date = new Date(safeDateString);
+  // Ano, Mês-1, Dia
+  const date = new Date(parts[0], parts[1] - 1, parts[2]);
+
   if (isNaN(date.getTime())) return "Erro de Data";
-
-  return date.toLocaleDateString("pt-BR", {
-    timeZone: "America/Sao_Paulo",
-  });
+  return date.toLocaleDateString("pt-BR");
 }
 
 function formatToLocaleDateTime(isoTimestampString) {
   if (!isoTimestampString) return "N/A";
-
-  const safeDateString = isoTimestampString.includes("T")
-    ? isoTimestampString
-    : isoTimestampString + "T12:00:00";
-
-  const date = new Date(safeDateString);
+  const date = new Date(isoTimestampString);
   if (isNaN(date.getTime())) return "Erro de Data/Hora";
-
   return (
     date.toLocaleDateString("pt-BR") + " " + date.toLocaleTimeString("pt-BR")
   );
@@ -98,10 +95,9 @@ function formatToLocaleDateTime(isoTimestampString) {
 
 /**
  * Renderiza o status da reserva com cores.
- * CORREÇÃO: Adicionando 'pendente_pix'.
  */
 function renderStatus(status) {
-  const normalizedStatus = status ? status.toLowerCase() : "aguardando_db";
+  const normalizedStatus = status ? status.toLowerCase() : "aguardando_db"; // CORRIGIDO: Status de fallback
   let colorClass = "bg-gray-600 text-gray-300";
   let text = normalizedStatus.toUpperCase().replace("_", " ");
 
@@ -116,6 +112,9 @@ function renderStatus(status) {
   } else if (normalizedStatus === "pendente_pix") {
     colorClass = "bg-orange-500 text-white";
     text = "PENDENTE PIX";
+  } else if (normalizedStatus === "aguardando_db") {
+    colorClass = "bg-gray-600 text-gray-300";
+    text = "AGUARDANDO DB";
   }
 
   return `<span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${colorClass}">${text}</span>`;
@@ -355,13 +354,15 @@ async function showDetails(reservationId) {
     editGuestEmail.value = data.guest_email || "";
     editGuestPhone.value = data.guest_phone || "";
     editSpaceName.value = data.space_name || "";
-    editReservationDate.value = data.reservation_date
+
+    // CORREÇÃO: Usa a função formatada para preencher o input de data
+    editReservationDate.value = formatToLocaleDate(data.reservation_date, true)
       ? data.reservation_date.split("T")[0]
       : "";
+
     editArrivalTime.value = data.arrival_deadline_formatted || "22:00";
     editGuests.value = data.number_of_guests || 1;
 
-    // CORREÇÃO STATUS: Garante que o select exiba o status correto
     const statusValue = data.status ? data.status.toLowerCase() : "pending";
     editStatus.value = statusValue;
 
@@ -399,7 +400,7 @@ async function showDetails(reservationId) {
       modalContent.classList.add("scale-100", "opacity-100");
     }, 10);
   } catch (error) {
-    console.error("LOG: Erro ao mostrar detalhes:", error); // <-- LOG DE ERRO AQUI
+    console.error("LOG: Erro ao mostrar detalhes:", error);
     showToast(
       error.message || "Falha ao carregar detalhes da reserva.",
       "error"
@@ -445,7 +446,6 @@ function setFormFieldsReadonly(readonly) {
  */
 function openEditModal(reservationId) {
   // CORREÇÃO: Não chamar showDetails aqui, apenas faz a transição de modo.
-  // showDetails já foi chamado pelo clique da linha da tabela.
 
   // Timeout para dar tempo de carregar os dados antes de mudar para o modo edição
   setTimeout(() => {
@@ -607,6 +607,7 @@ document.addEventListener("DOMContentLoaded", () => {
   // CORREÇÃO: Adiciona (e) para evitar ReferenceError e stopPropagation
   editButton.addEventListener("click", (e) => {
     if (e && e.stopPropagation) e.stopPropagation();
+    // openEditModal faz a transição de visualização para edição.
     openEditModal(currentEditingReservationId);
   });
 
