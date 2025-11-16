@@ -1,340 +1,208 @@
 const express = require("express");
 const router = express.Router();
 const db = require("../db");
-const authenticateToken = require("../middleware/auth");
-const nodemailer = require("nodemailer");
+const bcrypt = require("bcrypt");
+const jwt = require("jsonwebtoken");
+const { sendConfirmationEmail } = require("./pix"); // Assumindo que você exportou o sendConfirmationEmail no pix.js
+
 require("dotenv").config();
 
-// Configuração do Nodemailer (mantida apenas para logs de erro ou fallback, não usada para envio)
-const transporter = nodemailer.createTransport({
-  host: "smtp.gmail.com",
-  port: 465,
-  secure: true,
-  auth: {
-    user: process.env.EMAIL_USER,
-    pass: process.env.EMAIL_PASS,
-  },
-});
+const SECRET = process.env.JWT_SECRET || "sua_chave_secreta_default"; // Chave secreta JWT
 
 // =========================================================
-// ROTAS DO CLIENTE FINAL (SEM AUTENTICAÇÃO)
+// 🔒 MIDDLEWARE DE AUTENTICAÇÃO
 // =========================================================
+const authenticateToken = (req, res, next) => {
+  const authHeader = req.headers["authorization"];
+  const token = authHeader && authHeader.split(" ")[1];
 
-// Rota para o cliente criar uma nova reserva
-router.post("/client", async (req, res) => {
-  const {
-    guest_name,
-    guest_phone,
-    guest_email,
-    space_id,
-    reservation_date,
-    is_birthday_reservation,
-    birthday_date,
-    notes, // Coletamos 'notes' do corpo da requisição (formulário)
-  } = req.body;
+  if (token == null)
+    return res.status(401).json({ error: "Token não fornecido." });
 
-  // Validação básica
-  if (!guest_name || !guest_phone || !space_id || !reservation_date) {
-    return res
-      .status(400)
-      .json({ error: "Dados básicos da reserva são obrigatórios." });
+  jwt.verify(token, SECRET, (err, user) => {
+    if (err) return res.status(403).json({ error: "Token inválido." });
+    req.user = user;
+    next();
+  });
+};
+
+// =========================================================
+// 🔍 ROTA: Listar todas as reservas (GET /api/reservations)
+// =========================================================
+router.get("/reservations", authenticateToken, async (req, res) => {
+  const { date } = req.query;
+  let query = `
+        SELECT 
+            r.id,
+            TO_CHAR(r.reservation_date, 'YYYY-MM-DD') AS reservation_date,  -- CORREÇÃO: Formato YYYY-MM-DD
+            r.start_time,
+            r.end_time,
+            r.pax AS number_of_guests,
+            r.status,
+            r.guest_name,
+            r.guest_email,
+            r.guest_phone,
+            r.notes,
+            s.name AS space_name,
+            g.is_birthday,
+            TO_CHAR(g.birthday_date, 'YYYY-MM-DD') AS birthday_date,        -- CORREÇÃO: Formato YYYY-MM-DD
+            r.birthday_gift_status,
+            TO_CHAR(r.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD"T"HH24:MI:SS') AS created_at,
+            TO_CHAR(r.updated_at AT TIME ZONE 'UTC' AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD"T"HH24:MI:SS') AS updated_at
+        FROM 
+            reservations r
+        JOIN 
+            spaces s ON r.space_id = s.id
+        JOIN 
+            guests g ON r.guest_id = g.id
+    `;
+  const queryParams = [];
+
+  if (date) {
+    query += ` WHERE r.reservation_date = $1`;
+    queryParams.push(date);
   }
 
-  // Dados Padrão:
-  const arrival_deadline = "22:00:00"; // Horário limite de chegada (22:00)
-  const final_notes = notes || ""; // Usa a observação real do cliente, ou "" se vazia
-
-  // Define o email de fallback
-  const final_guest_email = guest_email || "placeholder@reservasdeck.com";
-
-  // Novos campos de Aniversário para o DB
-  let is_birthday = is_birthday_reservation || false;
-  let gift_status = "pending";
+  query += ` ORDER BY r.reservation_date DESC, r.start_time ASC`;
 
   try {
-    // 1. Obter detalhes do espaço para definir a capacidade E o NOME
-    const spaceDetailsResult = await db.query(
-      "SELECT name, capacity FROM spaces WHERE id = $1",
-      [space_id]
-    );
-    if (spaceDetailsResult.rows.length === 0) {
-      return res
-        .status(404)
-        .json({ error: "Espaço selecionado não encontrado." });
-    }
-    const { capacity: spaceCapacity, name: spaceName } =
-      spaceDetailsResult.rows[0];
-
-    // =========================================================
-    // ✨ LÓGICA DE VALIDAÇÃO DE ANIVERSÁRIO E ATRIBUIÇÃO DE BÔNUS
-    // REGRA UNIVERSAL: SE É ANIVERSÁRIO, O PRESENTE É R$ 150,00.
-    // =========================================================
-    if (is_birthday) {
-      if (!birthday_date) {
-        return res.status(400).json({
-          error:
-            "Data de nascimento é obrigatória para reserva de aniversário.",
-        });
-      }
-
-      const today = new Date();
-      const resDate = new Date(reservation_date + "T00:00:00");
-      const birthDate = new Date(birthday_date + "T00:00:00");
-
-      // 1. Validação de Antecedência
-      const dateOnlyToday = new Date(
-        today.getFullYear(),
-        today.getMonth(),
-        today.getDate()
-      ).getTime();
-      const reservationStartOfDay = resDate.getTime();
-
-      if (dateOnlyToday >= reservationStartOfDay) {
-        return res.status(400).json({
-          error:
-            "Reservas de aniversário devem ser feitas com pelo menos 1 dia de antecedência.",
-        });
-      }
-
-      // 2. Validação da Janela de Aniversário
-      const resMonthDay = `${resDate.getMonth()}-${resDate.getDate()}`;
-      const birthMonthDay = `${birthDate.getMonth()}-${birthDate.getDate()}`;
-      let nextDay = new Date(birthDate);
-      nextDay.setDate(birthDate.getDate() + 1);
-      const nextDayMonthDay = `${nextDay.getMonth()}-${nextDay.getDate()}`;
-
-      if (resMonthDay !== birthMonthDay && resMonthDay !== nextDayMonthDay) {
-        return res.status(400).json({
-          error:
-            "A reserva de aniversário deve ser para o dia do aniversário ou para o dia seguinte.",
-        });
-      }
-
-      // 3. ATRIBUIÇÃO DO BÔNUS FIXO DE R$150,00
-      // Removemos a verificação do Bistrô (BISTRO, MESA, etc.)
-      gift_status = "pending_gift_R150";
-    }
-    // =========================================================
-
-    // 2. Criar ou Atualizar Cliente (Baseado no Telefone)
-    let guestId;
-    const existingGuest = await db.query(
-      "SELECT id FROM guests WHERE phone = $1",
-      [guest_phone]
-    );
-
-    if (existingGuest.rows.length > 0) {
-      guestId = existingGuest.rows[0].id;
-
-      let guestUpdateQuery = "UPDATE guests SET name = $1, email = $2";
-      let guestUpdateParams = [guest_name, final_guest_email];
-      let updateIndex = 3;
-
-      if (is_birthday && birthday_date) {
-        guestUpdateQuery += `, birthday_date = $${updateIndex}`;
-        guestUpdateParams.push(birthday_date);
-        updateIndex++;
-      }
-
-      guestUpdateQuery += ` WHERE id = $${updateIndex}`;
-      guestUpdateParams.push(guestId);
-
-      await db.query(guestUpdateQuery, guestUpdateParams);
-    } else {
-      const guestResult = await db.query(
-        `INSERT INTO guests (name, phone, email, birthday_date)
-   VALUES ($1, $2, $3,
-     CASE
-       WHEN $4::text IS NULL OR $4 = '' THEN NULL
-       ELSE $4::date
-     END
-   )
-   RETURNING id`,
-        [
-          guest_name,
-          guest_phone,
-          final_guest_email,
-          is_birthday ? birthday_date : null,
-        ]
-      );
-      guestId = guestResult.rows[0].id;
-    }
-
-    // 3. A reserva é criada como PENDENTE
-    const reservationResult = await db.query(
-      "INSERT INTO reservations (guest_id, space_id, reservation_date, arrival_deadline, number_of_guests, notes, status, is_birthday, birthday_date, birthday_gift_status) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *",
-      [
-        guestId,
-        space_id,
-        reservation_date,
-        arrival_deadline,
-        spaceCapacity,
-        final_notes,
-        "pending",
-        is_birthday,
-        is_birthday ? birthday_date : null,
-        gift_status, // gift_status é "pending_gift_R150" se for aniversário
-      ]
-    );
-
-    const newReservation = reservationResult.rows[0];
-
-    res.status(201).json({
-      ...newReservation,
-      guest_name,
-      guest_email: final_guest_email,
-      guest_phone: guest_phone.replace(/\D/g, ""),
-      space_name: spaceName,
-    });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Erro ao criar a pré-reserva." });
-  }
-});
-
-// =========================================================
-// ROTAS DE GERENCIAMENTO (Mantidas as versões que buscam os dados de aniversário)
-// =========================================================
-
-// Rota para listar todas as reservas (PROTEGIDA COM FILTROS)
-router.get("/", authenticateToken, async (req, res) => {
-  try {
-    const { date } = req.query;
-
-    let query = `
-			SELECT
-				r.id,
-				g.name AS guest_name,
-				g.email AS guest_email,
-				g.phone AS guest_phone,
-				s.name AS space_name,
-				r.reservation_date,
-				TO_CHAR(r.arrival_deadline, 'HH24:MI') AS arrival_deadline_formatted,
-				r.number_of_guests,
-				r.status,
-                r.is_birthday,              
-                r.birthday_date,            
-                r.birthday_gift_status,     
-				r.notes,
-				r.created_at,
-				r.updated_at,
-				r.guest_id,
-				r.space_id
-			FROM reservations r
-			JOIN guests g ON r.guest_id = g.id
-			JOIN spaces s ON r.space_id = s.id
-			WHERE 1 = 1
-		`;
-    const queryParams = [];
-    let paramIndex = 1;
-
-    if (date) {
-      query += ` AND r.reservation_date = $${paramIndex}`;
-      queryParams.push(date);
-      paramIndex++;
-    }
-
-    query += ` ORDER BY r.reservation_date DESC, r.arrival_deadline DESC`;
-
     const result = await db.query(query, queryParams);
-    res.status(200).json(result.rows);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Erro ao buscar as reservas." });
+    res.json(result.rows);
+  } catch (error) {
+    console.error("Erro ao buscar reservas:", error);
+    res.status(500).json({ error: "Erro interno do servidor." });
   }
 });
 
-// Rota para buscar uma reserva específica por ID (PROTEGIDA)
-router.get("/:id", authenticateToken, async (req, res) => {
+// =========================================================
+// 🔍 ROTA: Detalhes da reserva (GET /api/reservations/:id)
+// =========================================================
+router.get("/reservations/:id", authenticateToken, async (req, res) => {
   const { id } = req.params;
+
   try {
     const result = await db.query(
       `
-			SELECT
-				r.id,
-				g.name AS guest_name,
-				g.email AS guest_email,
-				g.phone AS guest_phone,
-				s.name AS space_name,
-				r.reservation_date,
-				TO_CHAR(r.arrival_deadline, 'HH24:MI') AS arrival_deadline_formatted,
-				r.number_of_guests,
-				r.status,
-                r.is_birthday,              
-                r.birthday_date,            
-                r.birthday_gift_status,     
-				r.notes,
-				r.created_at,
-				r.updated_at,
-				r.guest_id,
-				r.space_id
-			FROM reservations r
-			JOIN guests g ON r.guest_id = g.id
-			JOIN spaces s ON r.space_id = s.id
-			WHERE r.id = $1
-		`,
+            SELECT 
+                r.id,
+                r.guest_id,
+                r.space_id,
+                TO_CHAR(r.reservation_date, 'YYYY-MM-DD') AS reservation_date,  -- CORREÇÃO: Formato YYYY-MM-DD
+                r.start_time,
+                r.end_time,
+                r.pax AS number_of_guests,
+                r.status,
+                r.notes,
+                r.birthday_gift_status,
+                s.name AS space_name,
+                g.name AS guest_name,
+                g.email AS guest_email,
+                g.phone AS guest_phone,
+                g.is_birthday,
+                TO_CHAR(g.birthday_date, 'YYYY-MM-DD') AS birthday_date,        -- CORREÇÃO: Formato YYYY-MM-DD
+                TO_CHAR(r.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD"T"HH24:MI:SS') AS created_at,
+                TO_CHAR(r.updated_at AT TIME ZONE 'UTC' AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD"T"HH24:MI:SS') AS updated_at
+            FROM 
+                reservations r
+            JOIN 
+                spaces s ON r.space_id = s.id
+            JOIN 
+                guests g ON r.guest_id = g.id
+            WHERE 
+                r.id = $1
+        `,
       [id]
     );
+
     if (result.rows.length === 0) {
       return res.status(404).json({ error: "Reserva não encontrada." });
     }
-    res.status(200).json(result.rows[0]);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Erro ao buscar a reserva." });
+
+    res.json(result.rows[0]);
+  } catch (error) {
+    console.error("Erro ao buscar detalhes da reserva:", error);
+    res.status(500).json({ error: "Erro interno do servidor." });
   }
 });
 
-// Rota para atualizar uma reserva (PROTEGIDA)
-router.put("/:id", authenticateToken, async (req, res) => {
+// =========================================================
+// 📝 ROTA: Atualizar reserva (PUT /api/reservations/:id)
+// =========================================================
+router.put("/reservations/:id", authenticateToken, async (req, res) => {
   const { id } = req.params;
   const { status, birthday_gift_status } = req.body;
 
-  const updateFields = [];
-  const updateValues = [];
-  let paramIndex = 1;
-
-  if (status !== undefined) {
-    updateFields.push(`status = $${paramIndex}`);
-    updateValues.push(status);
-    paramIndex++;
-  }
-
-  if (birthday_gift_status !== undefined) {
-    updateFields.push(`birthday_gift_status = $${paramIndex}`);
-    updateValues.push(birthday_gift_status);
-    paramIndex++;
-  }
-
-  if (updateFields.length === 0) {
+  if (!status && !birthday_gift_status) {
     return res
       .status(400)
-      .json({ error: "Nenhum campo fornecido para atualização." });
+      .json({ error: "Status ou status de presente são obrigatórios." });
   }
 
-  const setClauses = updateFields.join(", ");
+  let updateClauses = [];
+  const updateParams = [id]; // Parâmetro $1 é o ID
+
+  if (status) {
+    updateClauses.push(`status = $${updateParams.length + 1}`);
+    updateParams.push(status);
+  }
+  if (birthday_gift_status) {
+    updateClauses.push(`birthday_gift_status = $${updateParams.length + 1}`);
+    updateParams.push(birthday_gift_status);
+  }
+
+  updateClauses.push(`updated_at = NOW()`);
+
+  if (updateClauses.length === 0) {
+    return res.status(400).json({ error: "Nenhum campo para atualizar." });
+  }
+
+  const query = `
+        UPDATE reservations
+        SET ${updateClauses.join(", ")}
+        WHERE id = $1
+        RETURNING *;
+    `;
 
   try {
-    const result = await db.query(
-      `UPDATE reservations SET ${setClauses}, updated_at = NOW() WHERE id = $${paramIndex} RETURNING *`,
-      [...updateValues, id]
-    );
+    const result = await db.query(query, updateParams);
 
-    if (result.rows.length === 0) {
-      return res
-        .status(404)
-        .json({ error: "Reserva não encontrada para atualização." });
+    // Se o status for atualizado para 'confirmed', você pode opcionalmente reenviar o e-mail
+    if (status === "confirmed" && result.rows.length > 0) {
+      // Busca dados completos para o e-mail (necessário JOINs)
+      const bookingResult = await db.query(
+        `SELECT r.*, g.name AS guest_name, g.email AS guest_email, s.name AS space_name
+                 FROM reservations r
+                 JOIN guests g ON r.guest_id = g.id
+                 JOIN spaces s ON r.space_id = s.id
+                 WHERE r.id = $1`,
+        [id]
+      );
+
+      if (bookingResult.rows.length > 0) {
+        const booking = bookingResult.rows[0];
+        await sendConfirmationEmail(
+          booking,
+          booking.guest_name,
+          booking.guest_email,
+          booking.space_name
+        );
+      }
     }
 
-    res.status(200).json(result.rows[0]);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Erro ao atualizar a reserva." });
+    res.json({
+      success: true,
+      reservation: result.rows[0],
+    });
+  } catch (error) {
+    console.error("Erro ao atualizar reserva:", error);
+    res.status(500).json({ error: "Erro interno do servidor." });
   }
 });
 
-// Rota para deletar uma reserva por ID (PROTEGIDA)
-router.delete("/:id", authenticateToken, async (req, res) => {
+// =========================================================
+// 🗑️ ROTA: Deletar reserva (DELETE /api/reservations/:id)
+// =========================================================
+router.delete("/reservations/:id", authenticateToken, async (req, res) => {
   const { id } = req.params;
 
   try {
@@ -342,20 +210,229 @@ router.delete("/:id", authenticateToken, async (req, res) => {
       "DELETE FROM reservations WHERE id = $1 RETURNING *",
       [id]
     );
-
     if (result.rowCount === 0) {
-      return res
-        .status(404)
-        .json({ error: "Reserva não encontrada para exclusão." });
+      return res.status(404).json({ error: "Reserva não encontrada." });
+    }
+    res.json({ success: true, message: "Reserva deletada com sucesso." });
+  } catch (error) {
+    console.error("Erro ao deletar reserva:", error);
+    res.status(500).json({ error: "Erro interno do servidor." });
+  }
+});
+
+// =========================================================
+// 🔓 ROTA: Login de Admin (POST /api/login)
+// =========================================================
+router.post("/login", async (req, res) => {
+  const { username, password } = req.body;
+
+  if (!username || !password) {
+    return res.status(400).json({ error: "Usuário e senha são obrigatórios." });
+  }
+
+  try {
+    const userQuery = await db.query(
+      "SELECT id, username, password_hash FROM users WHERE username = $1",
+      [username]
+    );
+
+    if (userQuery.rows.length === 0) {
+      return res.status(401).json({ error: "Usuário ou senha inválidos." });
     }
 
-    res.status(200).json({
-      message: "Reserva excluída com sucesso.",
-      deletedReservation: result.rows[0],
+    const user = userQuery.rows[0];
+    // Verificar a senha (a senha padrão 'admin123' é hashada no create-user.js)
+    const match = await bcrypt.compare(password, user.password_hash);
+
+    if (!match) {
+      return res.status(401).json({ error: "Usuário ou senha inválidos." });
+    }
+
+    // Cria o token JWT
+    const token = jwt.sign({ id: user.id, username: user.username }, SECRET, {
+      expiresIn: "8h",
     });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Erro ao excluir a reserva." });
+
+    res.json({ success: true, token });
+  } catch (error) {
+    console.error("Erro no login:", error);
+    res.status(500).json({ error: "Erro interno do servidor." });
+  }
+});
+
+// =========================================================
+// 📅 ROTA: Disponibilidade de Espaços (GET /api/spaces/available)
+// =========================================================
+router.get("/spaces/available", async (req, res) => {
+  const { date, time } = req.query;
+
+  if (!date || !time) {
+    // Se não tiver data/hora, retorna todos os espaços
+    try {
+      const allSpaces = await db.query(
+        "SELECT id, name, capacity FROM spaces ORDER BY id"
+      );
+      return res.json({ spaces: allSpaces.rows });
+    } catch (error) {
+      console.error("Erro ao buscar todos os espaços:", error);
+      return res.status(500).json({ error: "Falha ao buscar espaços." });
+    }
+  }
+
+  try {
+    // 1. Encontrar IDs de espaços já reservados para o horário específico
+    const reservedSpacesQuery = await db.query(
+      `
+            SELECT 
+                s.id
+            FROM 
+                reservations r
+            JOIN 
+                spaces s ON r.space_id = s.id
+            WHERE
+                r.reservation_date = $1
+                AND r.status IN ('confirmed', 'pending', 'pendente_pix', 'checked_in')
+                AND r.start_time <= $2 AND r.end_time >= $2
+        `,
+      [date, time]
+    );
+
+    const reservedIds = reservedSpacesQuery.rows.map((row) => row.id);
+
+    // 2. Buscar todos os espaços que NÃO estão na lista de reservados
+    const availableSpacesQuery = await db.query(
+      `
+            SELECT 
+                id, name, capacity 
+            FROM 
+                spaces 
+            WHERE 
+                id != ALL($1::int[])
+            ORDER BY
+                name ASC
+        `,
+      [reservedIds]
+    );
+
+    res.json({ spaces: availableSpacesQuery.rows });
+  } catch (error) {
+    console.error("Erro ao buscar disponibilidade de espaços:", error);
+    res.status(500).json({ error: "Falha ao buscar espaços." });
+  }
+});
+
+// =========================================================
+// 📥 ROTA: Criar nova reserva (POST /api/reservations)
+// =========================================================
+router.post("/reservations", async (req, res) => {
+  const {
+    guest_name,
+    guest_phone,
+    guest_email,
+    reservation_date,
+    start_time,
+    end_time,
+    space_id,
+    pax,
+    notes,
+    is_birthday,
+    birthday_date,
+  } = req.body;
+
+  const requiredFields = [
+    guest_name,
+    guest_email,
+    reservation_date,
+    start_time,
+    space_id,
+    pax,
+  ];
+  if (requiredFields.some((field) => !field)) {
+    return res
+      .status(400)
+      .json({ error: "Campos obrigatórios faltando na reserva." });
+  }
+
+  try {
+    // 1. Verificar disponibilidade novamente
+    const conflictQuery = await db.query(
+      `
+            SELECT 
+                id 
+            FROM 
+                reservations
+            WHERE 
+                reservation_date = $1 AND space_id = $2 AND status != 'cancelled' AND 
+                (start_time <= $3 AND end_time >= $3)
+            LIMIT 1
+        `,
+      [reservation_date, space_id, start_time]
+    );
+
+    if (conflictQuery.rows.length > 0) {
+      return res
+        .status(409)
+        .json({ error: "Espaço já reservado para este horário." });
+    }
+
+    // 2. Normalizar e buscar ou criar Guest
+    const final_guest_email = guest_email.toLowerCase();
+    let guestId;
+    const existingGuest = await db.query(
+      "SELECT id, is_birthday FROM guests WHERE email = $1",
+      [final_guest_email]
+    );
+
+    if (existingGuest.rows.length > 0) {
+      guestId = existingGuest.rows[0].id;
+      // Atualiza status de aniversário, se necessário (Lógica de aniversário opcional)
+      if (is_birthday && !existingGuest.rows[0].is_birthday) {
+        await db.query("UPDATE guests SET is_birthday = TRUE WHERE id = $1", [
+          guestId,
+        ]);
+      }
+    } else {
+      // Prepara valores para inserção (garante que birthday_date seja NULL se não for fornecido)
+      const birthdayDateValue =
+        is_birthday && birthday_date ? birthday_date : null;
+
+      // Insere novo Guest. Nota: o campo 'is_birthday' é opcional aqui e pode ser TRUE ou FALSE
+      const guestResult = await db.query(
+        "INSERT INTO guests (name, phone, email, birthday_date) VALUES ($1, $2, $3, $4::date) RETURNING id",
+        [guest_name, guest_phone, final_guest_email, birthdayDateValue]
+      );
+      guestId = guestResult.rows[0].id;
+    }
+
+    // 3. Criar Reserva
+    const reservationResult = await db.query(
+      `
+            INSERT INTO reservations (
+                guest_id, space_id, reservation_date, start_time, end_time, pax, status, notes
+            ) VALUES ($1, $2, $3, $4, $5, $6, 'pendente_pix', $7)
+            RETURNING id;
+        `,
+      [
+        guestId,
+        space_id,
+        reservation_date,
+        start_time,
+        end_time || "22:00:00",
+        pax,
+        notes,
+      ]
+    );
+
+    const reservationId = reservationResult.rows[0].id;
+
+    res.status(201).json({
+      success: true,
+      message: "Reserva criada com sucesso, aguardando pagamento Pix.",
+      reservationId,
+    });
+  } catch (error) {
+    console.error("Erro ao criar reserva:", error);
+    res.status(500).json({ error: "Erro interno ao criar reserva." });
   }
 });
 
