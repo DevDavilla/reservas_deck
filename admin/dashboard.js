@@ -66,20 +66,21 @@ let currentEditingReservationId = null;
 // =========================================================
 
 /**
- * CORREÇÃO FINAL: Tenta garantir que a data seja tratada como UTC para evitar o shift.
- * Se for YYYY-MM-DD, formata localmente.
+ * CORREÇÃO FINAL FUSO HORÁRIO: Trata a string ISO 8601 para evitar o shift de 1 dia.
  */
 function formatToLocaleDate(isoDateString) {
   if (!isoDateString) return "N/A";
 
-  // Tenta formatar a string YYYY-MM-DD sem criar um objeto Date com offset
-  const parts = isoDateString.split("-");
+  // Tenta extrair YYYY-MM-DD da string completa (2025-11-16T00:00:00.000Z)
+  const dateOnly = isoDateString.split("T")[0];
+  const parts = dateOnly.split("-");
+
   if (parts.length === 3) {
-    // Se a string for "2025-11-16", retorna "16/11/2025" diretamente
+    // Formata manualmente: DD/MM/YYYY
     return `${parts[2]}/${parts[1]}/${parts[0]}`;
   }
 
-  // Fallback: Se não for YYYY-MM-DD (e for uma data completa com tempo), usa new Date()
+  // Fallback para datas que já vêm formatadas ou completas
   const date = new Date(isoDateString);
   if (isNaN(date.getTime())) return "Erro de Data";
   return date.toLocaleDateString("pt-BR");
@@ -96,9 +97,10 @@ function formatToLocaleDateTime(isoTimestampString) {
 
 /**
  * Renderiza o status da reserva com cores.
+ * CORREÇÃO: Adicionando 'pendente_pix' e 'aguardando_db'.
  */
 function renderStatus(status) {
-  const normalizedStatus = status ? status.toLowerCase() : "aguardando_db"; // CORRIGIDO: Status de fallback
+  const normalizedStatus = status ? status.toLowerCase() : "aguardando_db";
   let colorClass = "bg-gray-600 text-gray-300";
   let text = normalizedStatus.toUpperCase().replace("_", " ");
 
@@ -356,10 +358,8 @@ async function showDetails(reservationId) {
     editGuestPhone.value = data.guest_phone || "";
     editSpaceName.value = data.space_name || "";
 
-    // CORREÇÃO: Usa a função formatada para preencher o input de data
-    editReservationDate.value = formatToLocaleDate(data.reservation_date)
-      ? data.reservation_date
-      : "";
+    // PREENCHIMENTO DO INPUT: A data do input deve ser YYYY-MM-DD (para input type="date")
+    editReservationDate.value = data.reservation_date.split("T")[0] || "";
 
     editArrivalTime.value = data.arrival_deadline_formatted || "22:00";
     editGuests.value = data.number_of_guests || 1;
