@@ -66,20 +66,21 @@ let currentEditingReservationId = null;
 // =========================================================
 
 /**
- * CORREÇÃO FUSO HORÁRIO: Garante que o parsing seja feito localmente.
- * O Backend DEVE enviar 'YYYY-MM-DD'.
+ * CORREÇÃO FINAL: Tenta garantir que a data seja tratada como UTC para evitar o shift.
+ * Se for YYYY-MM-DD, formata localmente.
  */
 function formatToLocaleDate(isoDateString) {
   if (!isoDateString) return "N/A";
 
-  // Novo: Cria a data explicitamente na timezone local do cliente, evitando o shift.
-  // Isso é essencial quando o backend retorna apenas a data.
+  // Tenta formatar a string YYYY-MM-DD sem criar um objeto Date com offset
   const parts = isoDateString.split("-");
-  if (parts.length < 3) return isoDateString; // Retorna a string se não for um formato válido
+  if (parts.length === 3) {
+    // Se a string for "2025-11-16", retorna "16/11/2025" diretamente
+    return `${parts[2]}/${parts[1]}/${parts[0]}`;
+  }
 
-  // Ano, Mês-1, Dia
-  const date = new Date(parts[0], parts[1] - 1, parts[2]);
-
+  // Fallback: Se não for YYYY-MM-DD (e for uma data completa com tempo), usa new Date()
+  const date = new Date(isoDateString);
   if (isNaN(date.getTime())) return "Erro de Data";
   return date.toLocaleDateString("pt-BR");
 }
@@ -356,8 +357,8 @@ async function showDetails(reservationId) {
     editSpaceName.value = data.space_name || "";
 
     // CORREÇÃO: Usa a função formatada para preencher o input de data
-    editReservationDate.value = formatToLocaleDate(data.reservation_date, true)
-      ? data.reservation_date.split("T")[0]
+    editReservationDate.value = formatToLocaleDate(data.reservation_date)
+      ? data.reservation_date
       : "";
 
     editArrivalTime.value = data.arrival_deadline_formatted || "22:00";
@@ -445,7 +446,7 @@ function setFormFieldsReadonly(readonly) {
  * @param {number} reservationId - O ID da reserva.
  */
 function openEditModal(reservationId) {
-  // CORREÇÃO: Não chamar showDetails aqui, apenas faz a transição de modo.
+  // A reserva já está carregada. Apenas faz a transição de modo.
 
   // Timeout para dar tempo de carregar os dados antes de mudar para o modo edição
   setTimeout(() => {
@@ -607,7 +608,6 @@ document.addEventListener("DOMContentLoaded", () => {
   // CORREÇÃO: Adiciona (e) para evitar ReferenceError e stopPropagation
   editButton.addEventListener("click", (e) => {
     if (e && e.stopPropagation) e.stopPropagation();
-    // openEditModal faz a transição de visualização para edição.
     openEditModal(currentEditingReservationId);
   });
 
