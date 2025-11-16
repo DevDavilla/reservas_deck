@@ -67,9 +67,13 @@ let currentEditingReservationId = null;
 
 function formatToLocaleDate(isoDateString) {
   if (!isoDateString) return "N/A";
-  const date = new Date(isoDateString.split("T")[0]);
+
+  const date = new Date(isoDateString);
   if (isNaN(date.getTime())) return "Erro de Data";
-  return date.toLocaleDateString("pt-BR");
+
+  return date.toLocaleDateString("pt-BR", {
+    timeZone: "America/Sao_Paulo",
+  });
 }
 
 function formatToLocaleDateTime(isoTimestampString) {
